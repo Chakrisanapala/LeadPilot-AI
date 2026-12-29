@@ -1,301 +1,508 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate } from 'react-router-dom';
 import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Line,
   LineChart,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowRight, Database, PlaySquare, RefreshCw } from 'lucide-react';
+import { Database, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
-import { Card, ClassBadge, SourcePill, StatusBadge } from '../components/Badges';
-import { EmptyState, ErrorState, LoadingState } from '../components/States';
-import { formatDateTime, formatService } from '../utils/format';
+import {
+  Button,
+  EmptyState,
+  ErrorState,
+  PageHeader,
+  Panel,
+  SkeletonLoader,
+  StatusBadge,
+  priorityTone,
+  useToast,
+} from '../components/ui';
+import { formatBudget, formatService } from '../utils/format';
+import {
+  formatReviewCategory,
+  formatSourceLabel,
+  formatUrgencyLabel,
+  isPendingHandoverStatus,
+} from '../utils/plainLanguage';
+import type { HandoverItem, LeadDetail, LeadSummary } from '../types/api';
 
-const DIST_COLORS: Record<string, string> = {
-  HOT: '#059669',
-  WARM: '#d97706',
-  COLD: '#64748b',
-};
+function extractSnapshotNeed(item: HandoverItem): string {
+  const snap = item.snapshot as {
+    extracted_data?: { business_need?: string | null; service_category?: string | null };
+    original_message?: string | null;
+  };
+  if (snap?.extracted_data?.business_need) return snap.extracted_data.business_need;
+  if (snap?.extracted_data?.service_category) return formatService(snap.extracted_data.service_category);
+  if (snap?.original_message) return snap.original_message;
+  return '—';
+}
+
+function extractSnapshotBudget(item: HandoverItem): string {
+  const ext = (item.snapshot as {
+    extracted_data?: { budget_min?: number | null; budget_max?: number | null; currency?: string | null };
+  })?.extracted_data;
+  if (!ext || (ext.budget_min == null && ext.budget_max == null)) return 'Not stated';
+  return formatBudget(ext.budget_min, ext.budget_max, ext.currency);
+}
+
+function extractSnapshotSource(item: HandoverItem): string {
+  const sources = (item.snapshot as { sources?: string[] })?.sources;
+  if (Array.isArray(sources) && sources.length > 0) {
+    return formatSourceLabel(sources[0]);
+  }
+  return 'Unknown source';
+}
 
 export function OverviewPage() {
   const qc = useQueryClient();
-  const query = useQuery({ queryKey: ['overview'], queryFn: api.overview });
+  const navigate = useNavigate();
+  const { notify } = useToast();
+
+  const overviewQuery = useQuery({
+    queryKey: ['overview'],
+    queryFn: api.overview,
+  });
+
+  // Same query key and OPEN/ACCEPTED definition as AppLayout sidebar count.
+  const reviewsQuery = useQuery({
+    queryKey: ['reviews', ''],
+    queryFn: () => api.listReviews(),
+  });
+
+  // Cap hot lead rows to 8 (matching approved plan for parallel getLead(id) detail reads).
+  const hotLeadsQuery = useQuery({
+    queryKey: ['leads', 'today-hot'],
+    queryFn: () =>
+      api.listLeads({
+        classification: 'HOT',
+        sort_by: 'score',
+        sort_dir: 'desc',
+        page: 1,
+        page_size: 8,
+      }),
+  });
+
+  const hotLeads: LeadSummary[] = hotLeadsQuery.data?.items ?? [];
+
+  const hotDetailQueries = useQueries({
+    queries: hotLeads.map((lead) => ({
+      queryKey: ['lead', lead.id],
+      queryFn: () => api.getLead(lead.id),
+      staleTime: 30000,
+      retry: 1,
+    })),
+  });
 
   const loadDemoMut = useMutation({
     mutationFn: api.loadDemo,
-    onSuccess: () => {
+    onSuccess: (res) => {
+      notify(
+        `Loaded ${res.loaded} synthetic demo lead${res.loaded === 1 ? '' : 's'} (${res.skipped_idempotent} skipped as duplicates).`,
+        'success'
+      );
       void qc.invalidateQueries();
+    },
+    onError: (err: Error) => {
+      notify(`Could not load demo data: ${err.message}`, 'error');
     },
   });
 
-  if (query.isLoading) return <LoadingState label="Loading sales operations overview..." />;
-  if (query.isError) return <ErrorState message={query.error.message} onRetry={() => void query.refetch()} />;
+  const isLoading = overviewQuery.isLoading || reviewsQuery.isLoading || hotLeadsQuery.isLoading;
+  if (isLoading) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Today"
+          description="See which enquiries need a response now and why."
+        />
+        <SkeletonLoader rows={6} label="Loading today's queue" />
+      </div>
+    );
+  }
 
-  const data = query.data!;
-  const m = data.metrics;
+  const firstError = overviewQuery.error || reviewsQuery.error || hotLeadsQuery.error;
+  if (firstError) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title="Today"
+          description="See which enquiries need a response now and why."
+        />
+        <ErrorState
+          message={firstError.message}
+          onRetry={() => {
+            void overviewQuery.refetch();
+            void reviewsQuery.refetch();
+            void hotLeadsQuery.refetch();
+          }}
+        />
+      </div>
+    );
+  }
+
+  const overview = overviewQuery.data!;
+  const m = overview.metrics;
+
+  const pendingReviews = (reviewsQuery.data?.items ?? []).filter((r) =>
+    isPendingHandoverStatus(r.status)
+  );
+
+  // Format chart source labels cleanly ("Instagram (simulated)" instead of raw name)
+  const sourceChartData = overview.by_source.map((d) => ({
+    name: formatSourceLabel(d.name),
+    value: d.value,
+  }));
+
+  const refreshAll = () => {
+    void overviewQuery.refetch();
+    void reviewsQuery.refetch();
+    void hotLeadsQuery.refetch();
+  };
+
+  const hasAnyAttention = pendingReviews.length > 0 || hotLeads.length > 0;
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Operations Overview</h1>
-          <p className="mt-0.5 text-sm text-slate-500">
-            Real-time metrics derived directly from the LeadPilot AI database.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => void query.refetch()}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
-          >
-            <RefreshCw className="h-3.5 w-3.5" /> Refresh
-          </button>
-          <button
-            type="button"
-            disabled={loadDemoMut.isPending}
-            onClick={() => loadDemoMut.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-medium text-white hover:bg-indigo-700 disabled:opacity-60"
-          >
-            <Database className="h-3.5 w-3.5" />
-            {loadDemoMut.isPending ? 'Loading...' : 'Load Synthetic Demo Data'}
-          </button>
-        </div>
-      </div>
-
-      {loadDemoMut.isSuccess && (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
-          Loaded {loadDemoMut.data.loaded} new synthetic lead(s) ({loadDemoMut.data.skipped_idempotent} skipped via idempotency).
-        </div>
-      )}
+      <PageHeader
+        title="Today"
+        description="See which enquiries need a response now and why."
+        actions={
+          <Button variant="secondary" size="sm" onClick={refreshAll}>
+            <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+            Refresh
+          </Button>
+        }
+      />
 
       {m.total_leads === 0 ? (
         <EmptyState
-          title="No leads captured yet"
-          description="Load the synthetic demo dataset or submit a test enquiry in the Lead Simulator to see live scoring, routing, and funnel metrics."
+          title="No enquiries captured yet"
+          description="Run a sample enquiry in Lead Simulator, or load synthetic demo leads below to inspect how Today works."
           action={
             <div className="flex flex-wrap justify-center gap-2">
-              <button
-                type="button"
+              <Button variant="primary" onClick={() => navigate('/simulator')}>
+                Open Lead Simulator
+              </Button>
+              <Button
+                variant="secondary"
+                loading={loadDemoMut.isPending}
                 onClick={() => loadDemoMut.mutate()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-4 py-2 text-sm font-medium text-white hover:bg-indigo-700"
               >
-                <Database className="h-4 w-4" /> Load Synthetic Demo Data
-              </button>
-              <Link
-                to="/simulator"
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-              >
-                <PlaySquare className="h-4 w-4" /> Open Lead Simulator
-              </Link>
+                <Database className="h-4 w-4" aria-hidden="true" />
+                Load synthetic demo data
+              </Button>
             </div>
           }
         />
       ) : (
         <>
-          {/* KPI grid */}
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-5">
-            {[
-              { label: 'Total Unique Leads', value: m.total_leads, tone: 'text-slate-900' },
-              { label: 'Hot Leads', value: m.hot_leads, tone: 'text-emerald-700' },
-              { label: 'Warm Leads', value: m.warm_leads, tone: 'text-amber-700' },
-              { label: 'Cold Leads', value: m.cold_leads, tone: 'text-slate-600' },
-              { label: 'Pending Human Reviews', value: m.pending_reviews, tone: 'text-red-700' },
-              { label: 'Meetings Booked', value: m.meetings_booked, tone: 'text-indigo-700' },
-              { label: 'Follow-ups Scheduled', value: m.followups_scheduled, tone: 'text-slate-900' },
-              { label: 'Duplicates Merged', value: m.duplicates_prevented, tone: 'text-indigo-700' },
-              { label: 'Avg Qualification Time', value: `${m.avg_qualification_ms.toFixed(1)} ms`, tone: 'text-slate-900' },
-              { label: 'Opted-Out Leads', value: m.opted_out_leads, tone: 'text-red-700' },
-            ].map((kpi) => (
-              <Card key={kpi.label} className="p-4">
-                <div className="text-xs font-medium text-slate-500">{kpi.label}</div>
-                <div className={`mt-2 text-2xl font-semibold tabular-nums ${kpi.tone}`}>{kpi.value}</div>
-              </Card>
-            ))}
-          </div>
+          {/* Primary action list: Needs your attention */}
+          <section aria-labelledby="attention-heading" className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <h2 id="attention-heading" className="text-[18px] font-semibold text-[#101828]">
+                Needs your attention
+              </h2>
+              <span className="text-[12px] font-normal text-[#475467] tabular-nums">
+                {pendingReviews.length} pending review{pendingReviews.length === 1 ? '' : 's'} &middot;{' '}
+                {hotLeads.length} hot lead{hotLeads.length === 1 ? '' : 's'}
+              </span>
+            </div>
 
-          {/* Charts Row */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-5">
-              <h2 className="text-sm font-semibold text-slate-900">Lead Distribution</h2>
-              <div className="mt-3 h-52">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={data.distribution}
-                      dataKey="value"
-                      nameKey="name"
-                      innerRadius={48}
-                      outerRadius={78}
-                      paddingAngle={3}
-                    >
-                      {data.distribution.map((entry) => (
-                        <Cell key={entry.name} fill={DIST_COLORS[entry.name] || '#94a3b8'} />
-                      ))}
-                    </Pie>
-                    <Tooltip />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-              <div className="mt-2 flex justify-center gap-4 text-xs">
-                {data.distribution.map((d) => (
-                  <span key={d.name} className="inline-flex items-center gap-1.5 text-slate-600">
-                    <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: DIST_COLORS[d.name] }} />
-                    {d.name}: <strong className="tabular-nums text-slate-900">{d.value}</strong>
-                  </span>
-                ))}
-              </div>
-            </Card>
+            {!hasAnyAttention ? (
+              <Panel className="px-5 py-8 text-center">
+                <p className="text-[14px] font-medium text-[#101828]">All caught up</p>
+                <p className="mt-1 text-[14px] text-[#475467]">
+                  There are no pending human reviews or hot leads waiting right now.
+                </p>
+              </Panel>
+            ) : (
+              <Panel className="overflow-hidden">
+                {/* Pending human reviews */}
+                {pendingReviews.length > 0 && (
+                  <div>
+                    <div className="flex items-center justify-between border-b border-[#E4E7EC] bg-[#F9FAFB] px-4 py-2">
+                      <h3 className="text-[12px] font-semibold text-[#475467]">
+                        Pending human review ({pendingReviews.length})
+                      </h3>
+                      <Link
+                        to="/reviews"
+                        className="text-[12px] font-medium text-[#175CD3] hover:text-[#1849A9] hover:underline"
+                      >
+                        Open review queue
+                      </Link>
+                    </div>
+                    <ul className="divide-y divide-[#E4E7EC]">
+                      {pendingReviews.map((item) => {
+                        const urgencyTone =
+                          item.priority.toUpperCase() === 'HIGH'
+                            ? 'hot'
+                            : item.priority.toUpperCase() === 'MEDIUM'
+                              ? 'warm'
+                              : 'cold';
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex flex-col gap-3 px-4 py-3.5 hover:bg-[#F9FAFB] md:flex-row md:items-center md:justify-between md:gap-4"
+                          >
+                            <div className="min-w-0 w-full flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <Link
+                                  to={`/leads/${item.lead_id}`}
+                                  className="text-[14px] font-semibold text-[#101828] hover:text-[#175CD3] hover:underline"
+                                >
+                                  {item.lead_name}
+                                </Link>
+                                <StatusBadge tone={urgencyTone} label={formatUrgencyLabel(item.priority)} />
+                                <StatusBadge tone="neutral" label={formatReviewCategory(item.category)} />
+                                <span className="text-[12px] text-[#475467]">
+                                  {extractSnapshotSource(item)}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#475467]">
+                                <span className="min-w-0 max-w-full break-words">
+                                  <strong className="font-medium text-[#344054]">Need:</strong>{' '}
+                                  {extractSnapshotNeed(item)}
+                                </span>
+                                <span className="tabular-nums whitespace-nowrap">
+                                  <strong className="font-medium text-[#344054]">Budget:</strong>{' '}
+                                  {extractSnapshotBudget(item)}
+                                </span>
+                                <span className="tabular-nums whitespace-nowrap">
+                                  <strong className="font-medium text-[#344054]">Score:</strong>{' '}
+                                  {item.score > 0 ? `${item.score}/100` : 'Not scored'}
+                                </span>
+                              </div>
+                              <p className="break-words text-[14px] text-[#475467]">{item.escalation_reason}</p>
+                            </div>
+                            <div className="shrink-0">
+                              <Button
+                                variant="primary"
+                                size="sm"
+                                className="w-full md:w-auto"
+                                onClick={() => navigate('/reviews')}
+                              >
+                                Review
+                              </Button>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
 
-            <Card className="p-5">
-              <h2 className="text-sm font-semibold text-slate-900">Leads by Source</h2>
-              <div className="mt-3 h-56">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={data.by_source}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#475569' }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
-                    <Tooltip />
-                    <Bar dataKey="value" fill="#4f46e5" radius={[6, 6, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </Card>
+                {/* Hot leads */}
+                {hotLeads.length > 0 && (
+                  <div className={pendingReviews.length > 0 ? 'border-t border-[#E4E7EC]' : ''}>
+                    <div className="flex items-center justify-between border-b border-[#E4E7EC] bg-[#F9FAFB] px-4 py-2">
+                      <h3 className="text-[12px] font-semibold text-[#475467]">
+                        Hot leads ({hotLeads.length}
+                        {(hotLeadsQuery.data?.total ?? 0) > hotLeads.length
+                          ? ` of ${hotLeadsQuery.data!.total}`
+                          : ''}
+                        )
+                      </h3>
+                      <Link
+                        to="/leads?classification=HOT"
+                        className="text-[12px] font-medium text-[#175CD3] hover:text-[#1849A9] hover:underline"
+                      >
+                        View all hot leads
+                      </Link>
+                    </div>
+                    <ul className="divide-y divide-[#E4E7EC]">
+                      {hotLeads.map((lead, idx) => {
+                        const detailQuery = hotDetailQueries[idx];
+                        const detail: LeadDetail | undefined = detailQuery?.isSuccess
+                          ? detailQuery.data
+                          : undefined;
+                        // Fallback cleanly to business_need if getLead(id) failed or hasn't returned yet
+                        const reason =
+                          detail?.score_reason ||
+                          lead.business_need ||
+                          formatService(lead.service_category);
+                        const needsReply = [
+                          'BOOKING_IN_PROGRESS',
+                          'AWAITING_REPLY',
+                          'FOLLOWUP_SENT',
+                          'FOLLOWUP_SCHEDULED',
+                        ].includes(lead.status);
 
-            <Card className="p-5">
-              <h2 className="text-sm font-semibold text-slate-900">Lead Activity (Last 7 Days)</h2>
-              <div className="mt-3 h-56">
+                        return (
+                          <li
+                            key={lead.id}
+                            className="flex flex-col gap-3 px-4 py-3.5 hover:bg-[#F9FAFB] md:flex-row md:items-center md:justify-between md:gap-4"
+                          >
+                            <div className="min-w-0 w-full flex-1 space-y-1">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <Link
+                                  to={`/leads/${lead.id}`}
+                                  className="text-[14px] font-semibold text-[#101828] hover:text-[#175CD3] hover:underline"
+                                >
+                                  {lead.name || lead.instagram_username || 'Unnamed lead'}
+                                </Link>
+                                <StatusBadge tone={priorityTone(lead.classification)} label="Hot" />
+                                <span className="text-[12px] text-[#475467] break-words">
+                                  {lead.company ? `${lead.company} · ` : ''}
+                                  {formatSourceLabel(lead.primary_source)}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[12px] text-[#475467]">
+                                <span className="min-w-0 max-w-full break-words">
+                                  <strong className="font-medium text-[#344054]">Need:</strong>{' '}
+                                  {lead.business_need || formatService(lead.service_category)}
+                                </span>
+                                <span className="tabular-nums whitespace-nowrap">
+                                  <strong className="font-medium text-[#344054]">Budget:</strong>{' '}
+                                  {formatBudget(lead.budget_min, lead.budget_max, lead.currency)}
+                                </span>
+                                <span className="tabular-nums whitespace-nowrap">
+                                  <strong className="font-medium text-[#344054]">Score:</strong>{' '}
+                                  {lead.score}/100
+                                </span>
+                              </div>
+                              <p className="break-words text-[14px] text-[#475467]">{reason}</p>
+                            </div>
+                            <div className="shrink-0">
+                              {needsReply ? (
+                                <Button
+                                  variant="primary"
+                                  size="sm"
+                                  className="w-full md:w-auto"
+                                  onClick={() => navigate(`/conversations?lead=${lead.id}`)}
+                                >
+                                  Reply
+                                </Button>
+                              ) : (
+                                <Button
+                                  variant="secondary"
+                                  size="sm"
+                                  className="w-full md:w-auto"
+                                  onClick={() => navigate(`/leads/${lead.id}`)}
+                                >
+                                  Open
+                                </Button>
+                              )}
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </div>
+                )}
+              </Panel>
+            )}
+          </section>
+
+          {/* Compact single strip of counts */}
+          <Panel>
+            <dl className="grid grid-cols-2 divide-y divide-[#E4E7EC] sm:grid-cols-3 lg:grid-cols-6 lg:divide-y-0 lg:divide-x">
+              {[
+                { label: 'Total leads', value: m.total_leads },
+                { label: 'Hot', value: m.hot_leads },
+                { label: 'Warm', value: m.warm_leads },
+                { label: 'Cold', value: m.cold_leads },
+                { label: 'Pending review', value: pendingReviews.length },
+                { label: 'Meetings booked', value: m.meetings_booked },
+              ].map((stat) => (
+                <div key={stat.label} className="px-4 py-3">
+                  <dt className="text-[12px] font-medium text-[#475467]">{stat.label}</dt>
+                  <dd className="mt-0.5 text-[18px] font-semibold tabular-nums text-[#101828]">
+                    {stat.value}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </Panel>
+
+          {/* Source & 7-day activity charts only (no donut, no funnel) */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel className="p-5">
+              <h2 className="text-[16px] font-semibold text-[#101828]">Leads by source</h2>
+              <p className="mt-0.5 text-[12px] text-[#475467]">
+                Unique enquiries grouped by channel (duplicates merged).
+              </p>
+              <div className="mt-4 h-56">
+                {sourceChartData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-[14px] text-[#475467]">
+                    No source data yet.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={sourceChartData}>
+                      <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
+                      <XAxis dataKey="name" tick={{ fontSize: 12, fill: '#475467' }} axisLine={{ stroke: '#E4E7EC' }} tickLine={false} />
+                      <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475467' }} axisLine={false} tickLine={false} />
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#FFFFFF',
+                          borderColor: '#E4E7EC',
+                          borderRadius: '6px',
+                          fontSize: '12px',
+                        }}
+                      />
+                      <Bar isAnimationActive={false} dataKey="value" name="Leads" fill="#175CD3" radius={[4, 4, 0, 0]} maxBarSize={56} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </div>
+            </Panel>
+
+            <Panel className="p-5">
+              <h2 className="text-[16px] font-semibold text-[#101828]">Activity (last 7 days)</h2>
+              <p className="mt-0.5 text-[12px] text-[#475467]">
+                New enquiries created per day (UTC).
+              </p>
+              <div className="mt-4 h-56">
                 <ResponsiveContainer width="100%" height="100%">
-                  <LineChart data={data.activity_over_time}>
-                    <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                    <XAxis dataKey="date" tick={{ fontSize: 11, fill: '#475569' }} />
-                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475569' }} />
-                    <Tooltip />
-                    <Line type="monotone" dataKey="leads" stroke="#4f46e5" strokeWidth={2} dot={{ r: 3 }} />
+                  <LineChart data={overview.activity_over_time}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="#E4E7EC" vertical={false} />
+                    <XAxis dataKey="date" tick={{ fontSize: 12, fill: '#475467' }} axisLine={{ stroke: '#E4E7EC' }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fontSize: 12, fill: '#475467' }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: '#E4E7EC',
+                        borderRadius: '6px',
+                        fontSize: '12px',
+                      }}
+                    />
+                    <Line
+                      isAnimationActive={false}
+                      type="monotone"
+                      dataKey="leads"
+                      name="New leads"
+                      stroke="#175CD3"
+                      strokeWidth={2}
+                      dot={{ r: 3.5, fill: '#175CD3' }}
+                      activeDot={{ r: 5 }}
+                    />
                   </LineChart>
                 </ResponsiveContainer>
               </div>
-            </Card>
+            </Panel>
           </div>
 
-          {/* Qualification Funnel */}
-          <Card className="p-5">
-            <h2 className="text-sm font-semibold text-slate-900">Qualification Funnel</h2>
-            <div className="mt-4 grid gap-3 sm:grid-cols-5">
-              {data.funnel.map((stage) => {
-                const maxCount = Math.max(1, data.funnel[0]?.count || 1);
-                const widthPct = Math.round((stage.count / maxCount) * 100);
-                return (
-                  <div key={stage.stage} className="rounded-lg border border-slate-100 bg-slate-50/70 p-3">
-                    <div className="text-xs text-slate-500">{stage.stage}</div>
-                    <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">{stage.count}</div>
-                    <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div className="h-full rounded-full bg-indigo-600" style={{ width: `${widthPct}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
-
-          {/* Bottom Panels */}
-          <div className="grid gap-4 lg:grid-cols-3">
-            <Card className="p-5 lg:col-span-2">
-              <div className="flex items-center justify-between">
-                <h2 className="text-sm font-semibold text-slate-900">Recent Incoming Leads</h2>
-                <Link to="/leads" className="inline-flex items-center gap-1 text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                  View all <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
-              <div className="mt-3 overflow-x-auto">
-                <table className="w-full text-left text-sm">
-                  <thead>
-                    <tr className="border-b border-slate-100 text-xs font-medium text-slate-500">
-                      <th className="py-2 pr-3">Lead</th>
-                      <th className="py-2 pr-3">Source</th>
-                      <th className="py-2 pr-3">Service</th>
-                      <th className="py-2 pr-3">Score</th>
-                      <th className="py-2 pr-3">Class</th>
-                      <th className="py-2">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {data.recent_leads.map((lead) => (
-                      <tr key={lead.id} className="hover:bg-slate-50">
-                        <td className="py-2.5 pr-3">
-                          <Link to={`/leads/${lead.id}`} className="font-medium text-slate-900 hover:text-indigo-600">
-                            {lead.name || lead.instagram_username || 'Unnamed'}
-                          </Link>
-                          <div className="text-xs text-slate-500">{lead.company || '—'}</div>
-                        </td>
-                        <td className="py-2.5 pr-3">
-                          <SourcePill source={lead.primary_source} />
-                        </td>
-                        <td className="py-2.5 pr-3 text-xs text-slate-600">{formatService(lead.service_category)}</td>
-                        <td className="py-2.5 pr-3 font-medium tabular-nums text-slate-900">{lead.score}</td>
-                        <td className="py-2.5 pr-3">
-                          <ClassBadge value={lead.classification} />
-                        </td>
-                        <td className="py-2.5">
-                          <StatusBadge value={lead.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </Card>
-
-            <div className="space-y-4">
-              <Card className="p-5">
-                <div className="flex items-center justify-between">
-                  <h2 className="text-sm font-semibold text-slate-900">Priority Review Tasks</h2>
-                  <Link to="/reviews" className="text-xs font-medium text-indigo-600 hover:text-indigo-700">
-                    Open queue
-                  </Link>
-                </div>
-                <div className="mt-3 space-y-2.5">
-                  {data.priority_reviews.length === 0 ? (
-                    <p className="text-xs text-slate-500">No open human review tasks.</p>
-                  ) : (
-                    data.priority_reviews.map((r) => (
-                      <Link
-                        key={r.id}
-                        to="/reviews"
-                        className="block rounded-lg border border-slate-100 bg-slate-50/70 p-2.5 hover:border-indigo-200"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <StatusBadge value={r.priority} />
-                          <span className="text-[11px] uppercase text-slate-500">{r.category.replace(/_/g, ' ')}</span>
-                        </div>
-                        <p className="mt-1 line-clamp-2 text-xs text-slate-700">{r.escalation_reason}</p>
-                      </Link>
-                    ))
-                  )}
-                </div>
-              </Card>
-
-              <Card className="p-5">
-                <h2 className="text-sm font-semibold text-slate-900">Recent Workflow Activity</h2>
-                <div className="mt-3 space-y-2">
-                  {data.recent_activity.slice(0, 5).map((a) => (
-                    <div key={a.id} className="border-l-2 border-indigo-200 pl-2.5">
-                      <div className="text-xs text-slate-800">{a.summary}</div>
-                      <div className="text-[11px] text-slate-400">{formatDateTime(a.created_at)}</div>
-                    </div>
-                  ))}
-                </div>
-              </Card>
-            </div>
+          {/* Secondary demo-data control */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E4E7EC] pt-4 text-[12px] text-[#475467]">
+            <span>
+              Using synthetic enquiries for demonstration. Re-running skips existing event IDs safely.
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              loading={loadDemoMut.isPending}
+              onClick={() => loadDemoMut.mutate()}
+            >
+              <Database className="h-3.5 w-3.5" aria-hidden="true" />
+              Load synthetic demo data
+            </Button>
           </div>
         </>
       )}
