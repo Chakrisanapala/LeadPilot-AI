@@ -26,15 +26,18 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 BACKEND_DIR = REPO_ROOT / "backend"
 sys.path.insert(0, str(BACKEND_DIR))
 
-from app.agents.mock_provider import MockLLMProvider  # noqa: E402
-from app.agents.prompt_loader import load_prompt_pack  # noqa: E402
-from app.agents.qualifier import build_llm_provider  # noqa: E402
-from app.core.config import get_settings, reset_settings_cache  # noqa: E402
-from app.database.models import FollowupJob, Lead, QualificationResult  # noqa: E402
-from app.database.session import configure_database, get_session_factory, init_db  # noqa: E402
-from app.schemas.lead import InstagramWebhookPayload, WebsiteLeadPayload  # noqa: E402
-from app.services.lead_pipeline import ingest_instagram_lead, ingest_website_lead  # noqa: E402
-from app.utils.masking import mask_text  # noqa: E402
+from app.agents.base import LLMProviderError
+from app.agents.mock_provider import MockLLMProvider
+from app.agents.prompt_loader import load_prompt_pack
+from app.agents.qualifier import build_llm_provider
+from app.core.config import get_settings, reset_settings_cache
+from app.database.models import FollowupJob, Lead, QualificationResult
+from app.database.session import configure_database, get_session_factory, init_db
+from app.schemas.lead import InstagramWebhookPayload, WebsiteLeadPayload
+from app.services.lead_pipeline import ingest_instagram_lead, ingest_website_lead
+from app.utils.masking import mask_text
+from pydantic import ValidationError
+from sqlalchemy.exc import SQLAlchemyError
 
 DATASET_PATH = REPO_ROOT / "evaluation" / "datasets" / "leads_v1.json"
 RESULTS_DIR = REPO_ROOT / "evaluation" / "results"
@@ -451,7 +454,16 @@ def _evaluate_variant(
                         "estimated_cost_usd": qual.estimated_cost_usd if qual else None,
                         "label_rationale": scenario.get("label_rationale", ""),
                     }
-            except Exception as exc:
+            except (
+                LLMProviderError,
+                SQLAlchemyError,
+                ValidationError,
+                KeyError,
+                OSError,
+                RuntimeError,
+                TypeError,
+                ValueError,
+            ) as exc:
                 rec = {
                     "case_id": cid,
                     "category": scenario["category"],

@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import secrets
 
-from app.core.config import Settings, get_settings
 from fastapi import Depends, Header, HTTPException, status
+
+from app.core.config import Settings, get_settings
 
 
 def require_admin_access(

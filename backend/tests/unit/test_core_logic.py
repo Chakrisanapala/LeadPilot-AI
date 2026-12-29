@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import pytest
+from pydantic import ValidationError
+
 from app.guardrails.safety import inspect_inbound_safety, validate_outbound_message
 from app.schemas.lead import InstagramWebhookPayload, WebsiteLeadPayload
 from app.schemas.qualification import EvidenceItem, QualificationExtraction
@@ -21,7 +23,6 @@ from app.workflows.state_machine import (
     assert_valid_transition,
     can_transition,
 )
-from pydantic import ValidationError
 
 
 def test_email_and_phone_normalization() -> None:

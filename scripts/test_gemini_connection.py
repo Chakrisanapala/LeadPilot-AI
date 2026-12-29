@@ -45,11 +45,22 @@ def main() -> int:
     print(f"Loaded backend/.env (key length: {len(api_key)} chars, value NOT printed).")
 
     try:
+        import httpx
         from google import genai
+        from google.genai import errors as genai_errors
     except ImportError:
         print("ERROR: google-genai SDK not installed in active interpreter.")
         print("Run: backend\\.venv\\Scripts\\python.exe scripts\\test_gemini_connection.py")
         return 1
+
+    request_errors = (
+        genai_errors.APIError,
+        httpx.HTTPError,
+        OSError,
+        RuntimeError,
+        TypeError,
+        ValueError,
+    )
 
     client = genai.Client(api_key=api_key)
 
@@ -69,7 +80,7 @@ def main() -> int:
                 print(f"  - {m}")
         else:
             print("No Flash-named models returned; check your key permissions in Google AI Studio.")
-    except Exception as exc:
+    except request_errors as exc:
         print(f"WARNING: Could not list models ({type(exc).__name__}: {exc})")
 
     target_model = configured_model or (flash_models[0] if flash_models else "gemini-2.5-flash")
@@ -89,7 +100,7 @@ def main() -> int:
                 "temperature": 0.0,
             },
         )
-    except Exception as exc:
+    except request_errors as exc:
         print(f"FAILED: {type(exc).__name__}: {exc}")
         if not configured_model:
             print("Tip: Set GEMINI_MODEL in backend/.env to one of the models listed above.")

@@ -5,6 +5,9 @@ from __future__ import annotations
 import json
 import threading
 
+from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
+
 from app.agents.base import BaseLLMProvider, LLMTimeoutError, RawLLMResponse
 from app.database.models import FailedJob, FollowupJob, HumanHandover, Lead, MeetingBooking, Message
 from app.database.session import get_session_factory
@@ -13,8 +16,6 @@ from app.integrations.delivery import SimulatedDeliveryAdapter
 from app.schemas.lead import CustomerReplyPayload, InstagramWebhookPayload, WebsiteLeadPayload
 from app.services.lead_pipeline import handle_customer_reply, ingest_instagram_lead, ingest_website_lead
 from app.workers.scheduler import advance_clock_and_process
-from fastapi.testclient import TestClient
-from sqlalchemy.orm import Session
 
 
 class RepairOnceProvider(BaseLLMProvider):
