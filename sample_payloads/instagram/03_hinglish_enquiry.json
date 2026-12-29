@@ -1,0 +1,18 @@
+{
+  "id": "ig_hinglish_enquiry",
+  "label": "Hinglish enquiry",
+  "channel": "instagram",
+  "include_in_demo_seed": true,
+  "description": "Hinglish comment asking for chatbot automation with unclear timeline.",
+  "payload": {
+    "event_id": "demo_ig_hi_003",
+    "sender_id": "ig_user_arjun_003",
+    "username": "arjun_clinic_delhi",
+    "event_type": "comment",
+    "name": "Arjun Mehta",
+    "email": "arjun.mehta@example.com",
+    "company": "Mehta Dental Care",
+    "message": "Bhai humein clinic ke liye WhatsApp chatbot banwana hai appointment booking ke liye. Budget lagbhag 50k hai, agle mahine tak start karne ka soch rahe hain.",
+    "timestamp": "2026-12-28T11:30:00Z"
+  }
+}

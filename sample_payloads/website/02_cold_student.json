@@ -1,0 +1,18 @@
+{
+  "id": "web_cold_student",
+  "label": "Cold student request",
+  "channel": "website",
+  "include_in_demo_seed": true,
+  "description": "Final-year academic project enquiry with low commercial intent.",
+  "payload": {
+    "event_id": "demo_web_cold_002",
+    "name": "Vikram Sai",
+    "email": "vikram.student@example.edu",
+    "service_required": "Chatbot development",
+    "budget": "INR 2000",
+    "timeline": "1 week",
+    "message": "Hi, I am a B.Tech final year student. Can you build an AI chatbot for my college project submission next week?",
+    "contact_consent": true,
+    "timestamp": "2026-12-28T10:00:00Z"
+  }
+}

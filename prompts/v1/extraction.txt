@@ -1,0 +1,19 @@
+Extract qualification fields from this enquiry:
+
+Channel: {{channel}}
+Event Type: {{event_type}}
+Sender Name: {{sender_name}}
+Company: {{company}}
+Email: {{email}}
+Phone: {{phone}}
+Form Service: {{requested_service}}
+Form Budget: {{raw_budget}}
+Form Timeline: {{raw_timeline}}
+
+Message:
+{{message}}
+
+Previous Conversation Context:
+{{conversation_context}}
+
+Return the JSON extraction object.

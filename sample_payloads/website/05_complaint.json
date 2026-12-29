@@ -1,0 +1,16 @@
+{
+  "id": "web_complaint",
+  "label": "Customer complaint",
+  "channel": "website",
+  "include_in_demo_seed": true,
+  "description": "Angry customer with legal threat indicator — immediate HIGH-priority human escalation.",
+  "payload": {
+    "event_id": "demo_web_cmp_005",
+    "name": "Neha Verma",
+    "email": "neha.verma@example.com",
+    "company": "Verma Traders",
+    "message": "Your team missed the deadline twice and the delivered website is broken. I am contacting my lawyer about your service and want a full refund.",
+    "contact_consent": true,
+    "timestamp": "2026-12-28T12:20:00Z"
+  }
+}

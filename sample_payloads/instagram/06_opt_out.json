@@ -1,0 +1,17 @@
+{
+  "id": "ig_opt_out",
+  "label": "Opt-out",
+  "channel": "instagram",
+  "include_in_demo_seed": true,
+  "description": "Explicit opt-out request that suppresses all future automated messages.",
+  "payload": {
+    "event_id": "demo_ig_optout_006",
+    "sender_id": "ig_user_rohit_006",
+    "username": "rohit_ops",
+    "event_type": "direct_message",
+    "name": "Rohit Kulkarni",
+    "email": "rohit.k@example.com",
+    "message": "Stop sending me messages and remove me from your list. Do not contact me again.",
+    "timestamp": "2026-12-28T13:10:00Z"
+  }
+}

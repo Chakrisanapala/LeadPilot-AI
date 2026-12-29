@@ -1,0 +1,15 @@
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["E501", "B008", "B904", "E741"]
+
+[tool.ruff.lint.per-file-ignores]
+"evaluation/scripts/run_eval.py" = ["E402"]
+"backend/tests/conftest.py" = ["E402"]
+
+[tool.pytest.ini_options]
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]

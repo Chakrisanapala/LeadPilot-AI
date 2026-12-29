@@ -1,0 +1,48 @@
+name: LeadPilot AI CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      LLM_PROVIDER: mock
+      APP_ENV: testing
+      DATABASE_URL: sqlite:///./ci_test.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install backend dependencies
+        run: pip install -r backend/requirements.txt
+      - name: Lint backend with ruff
+        run: ruff check backend/app backend/tests evaluation/scripts scripts
+      - name: Run database migrations
+        working-directory: backend
+        run: alembic upgrade head
+      - name: Validate evaluation dataset
+        run: python evaluation/scripts/validate_dataset.py
+      - name: Run offline evaluation smoke test
+        run: python evaluation/scripts/run_eval.py --provider mock --prompts v1,v2
+      - name: Run pytest suite
+        run: pytest backend/tests -v --cov=backend/app --cov-report=term-missing
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Type-check and build frontend
+        working-directory: frontend
+        run: npm run build

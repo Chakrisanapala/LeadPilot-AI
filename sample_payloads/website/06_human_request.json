@@ -1,0 +1,18 @@
+{
+  "id": "web_human_request",
+  "label": "Human request",
+  "channel": "website",
+  "include_in_demo_seed": true,
+  "description": "Explicit request to speak with a real human instead of automation.",
+  "payload": {
+    "event_id": "demo_web_human_006",
+    "name": "Karthik Iyer",
+    "email": "karthik.iyer@example.com",
+    "phone": "+91 98450 99887",
+    "company": "Apex Manufacturing",
+    "service_required": "Data analytics dashboards",
+    "message": "No bot please — I want to speak with a real person from your engineering team regarding a Power BI analytics dashboard.",
+    "contact_consent": true,
+    "timestamp": "2026-12-28T12:50:00Z"
+  }
+}

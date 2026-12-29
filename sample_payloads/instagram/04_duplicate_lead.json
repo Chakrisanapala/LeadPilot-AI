@@ -1,0 +1,18 @@
+{
+  "id": "ig_duplicate_cross_channel",
+  "label": "Duplicate lead",
+  "channel": "instagram",
+  "include_in_demo_seed": false,
+  "description": "Same person as the Hot ecommerce lead arriving later via Instagram lead form with matching email.",
+  "payload": {
+    "event_id": "demo_ig_dup_004",
+    "sender_id": "ig_user_kavya_alt",
+    "username": "deccanhandlooms_official",
+    "event_type": "lead_form",
+    "name": "Kavya Reddy",
+    "email": "Kavya.Reddy@example.com",
+    "company": "Deccan Handlooms",
+    "message": "Following up from Instagram ad — we also want payment gateway and order tracking on our ecommerce store.",
+    "timestamp": "2026-12-28T12:00:00Z"
+  }
+}

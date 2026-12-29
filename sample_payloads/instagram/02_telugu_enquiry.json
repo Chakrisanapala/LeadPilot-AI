@@ -1,0 +1,18 @@
+{
+  "id": "ig_telugu_enquiry",
+  "label": "Telugu enquiry",
+  "channel": "instagram",
+  "include_in_demo_seed": true,
+  "description": "Telugu transliteration enquiry with clear mobile app need, budget, and urgency.",
+  "payload": {
+    "event_id": "demo_ig_te_002",
+    "sender_id": "ig_user_suresh_002",
+    "username": "suresh_freshmart",
+    "event_type": "direct_message",
+    "name": "Suresh Naidu",
+    "phone": "9866122334",
+    "company": "FreshMart Vizag",
+    "message": "Hello sir, maaku grocery delivery mobile app kavali. Oka 1.5 lakh budget undi, 3 weeks lo live cheyyali. Nenu owner ni, urgent ga call cheyandi.",
+    "timestamp": "2026-12-28T10:15:00Z"
+  }
+}

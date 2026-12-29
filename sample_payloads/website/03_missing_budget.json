@@ -1,0 +1,20 @@
+{
+  "id": "web_missing_budget",
+  "label": "Missing budget",
+  "channel": "website",
+  "include_in_demo_seed": true,
+  "description": "Decision-maker with clear AI automation need but missing budget — triggers clarification cycle.",
+  "payload": {
+    "event_id": "demo_web_clarify_003",
+    "name": "Ananya Sharma",
+    "email": "ananya.sharma@example.com",
+    "phone": "+91 99000 77889",
+    "company": "Northstar Diagnostics",
+    "location": "Bengaluru",
+    "service_required": "AI-powered business automation",
+    "timeline": "Within two weeks",
+    "message": "I am the founder of a diagnostics chain. We urgently want to automate our inbound patient enquiry workflow and CRM sync.",
+    "contact_consent": true,
+    "timestamp": "2026-12-28T10:45:00Z"
+  }
+}

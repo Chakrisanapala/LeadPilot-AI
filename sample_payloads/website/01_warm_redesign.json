@@ -1,0 +1,21 @@
+{
+  "id": "web_warm_redesign",
+  "label": "Warm website redesign",
+  "channel": "website",
+  "include_in_demo_seed": true,
+  "description": "Genuine business interest in website redesign with unclear budget.",
+  "payload": {
+    "event_id": "demo_web_warm_001",
+    "name": "Priya Nair",
+    "email": "priya.nair@example.com",
+    "phone": "+91 98201 44556",
+    "company": "Coastal Logistics",
+    "location": "Kochi",
+    "service_required": "Website development",
+    "budget": "Flexible / not finalized yet",
+    "timeline": "2 months",
+    "message": "We want to redesign our corporate website to showcase warehousing services and capture enquiries. Could you share how you usually work?",
+    "contact_consent": true,
+    "timestamp": "2026-12-28T09:30:00Z"
+  }
+}

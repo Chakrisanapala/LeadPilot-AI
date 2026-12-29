@@ -1,0 +1,38 @@
+{
+  "version": "1.0.0",
+  "policy": "Approved deterministic templates only. Never invent pricing, discounts, guarantees, delivery dates, availability, or meeting links.",
+  "templates": {
+    "clarification": {
+      "subject": "Quick follow-up on your enquiry",
+      "body": "Hi {greeting_name}, thank you for reaching out about {requirement_phrase}. To connect you with the right team member and share relevant options, could you quickly share:\n{questions_block}\n(Reply STOP anytime if you prefer not to receive messages.)"
+    },
+    "hot_booking_invite": {
+      "subject": "Consultation slots for your {service_label} enquiry",
+      "body": "Hi {greeting_name}, thank you for sharing details about {requirement_phrase}. Based on your enquiry, we would be happy to arrange a short discovery consultation on {meeting_platform} ({simulation_note}).\n\nPlease reply with the number or time of a slot that works for you ({timezone}):\n{slots_block}\n\nNote: Exact scope, pricing, and delivery schedules will be confirmed during the consultation. (Reply STOP anytime to opt out.)"
+    },
+    "booking_confirmation": {
+      "subject": "Consultation confirmed — {slot_label}",
+      "body": "Hi {greeting_name}, your consultation regarding {requirement_phrase} is confirmed for {slot_label} ({timezone}).\nMeeting platform: {meeting_platform}\nReference: {booking_reference}\n{meeting_link_line}\nIf you need to reschedule, just reply to this message. (Reply STOP anytime to opt out.)"
+    },
+    "booking_slot_unavailable": {
+      "subject": "Please choose another consultation slot",
+      "body": "Hi {greeting_name}, that slot is no longer available or could not be matched. Here are currently open options ({timezone}):\n{slots_block}\nPlease reply with the option number that suits you best."
+    },
+    "warm_followup": {
+      "subject": "Following up on your {service_label} enquiry",
+      "body": "Hi {greeting_name}, thank you for getting in touch about {requirement_phrase}. Whenever you are ready, feel free to share {next_question_phrase} so our team can prepare a relevant next step. No rush—reply anytime you would like to continue. (Reply STOP anytime to opt out.)"
+    },
+    "cold_nurture": {
+      "subject": "Thank you for contacting our team",
+      "body": "Hi {greeting_name}, thank you for reaching out. We have noted your message regarding {requirement_phrase}. We do not want to crowd your inbox—if your requirements become active in the future, please feel free to reply and our team will be glad to help. (Reply STOP anytime to opt out.)"
+    },
+    "human_escalation_ack": {
+      "subject": "Your message has been routed to our team",
+      "body": "Hi {greeting_name}, thank you for contacting us. I have passed your message to a member of our team so a real person can review it carefully and follow up directly."
+    },
+    "opt_out_confirmation": {
+      "subject": "You have been opted out",
+      "body": "Understood—you have been unsubscribed from automated follow-up messages. We will not send further promotional or automated outreach."
+    }
+  }
+}

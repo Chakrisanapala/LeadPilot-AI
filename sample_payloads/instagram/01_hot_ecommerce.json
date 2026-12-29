@@ -1,0 +1,19 @@
+{
+  "id": "ig_hot_ecommerce",
+  "label": "Hot ecommerce enquiry",
+  "channel": "instagram",
+  "include_in_demo_seed": true,
+  "description": "Owner with clear ecommerce scope, INR 1.2L budget, and 3-week deadline.",
+  "payload": {
+    "event_id": "demo_ig_hot_001",
+    "sender_id": "ig_user_kavya_001",
+    "username": "kavya_handlooms",
+    "event_type": "direct_message",
+    "name": "Kavya Reddy",
+    "email": "kavya.reddy@example.com",
+    "phone": "+91 98480 11223",
+    "company": "Deccan Handlooms",
+    "message": "Hi! We need an ecommerce website within three weeks to sell sarees online. Our budget is around INR 120000. I am the owner and ready to start immediately.",
+    "timestamp": "2026-12-28T09:00:00Z"
+  }
+}
